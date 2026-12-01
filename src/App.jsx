@@ -38,6 +38,8 @@ function Login() {
       password,
     });
     console.log("Logged in UID:", data?.user?.id);
+    console.log("LOGIN ERROR:", error);
+console.log("LOGIN USER:", data?.user);
 console.log("Admin UID:", ADMIN_UID);
 console.log("Staff UID:", STAFF_UID);
 

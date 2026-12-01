@@ -2132,3 +2132,86 @@ img {
   }
 }
 
+/* ===== CAFE AMORA PREMIUM TEXT CONTRAST ===== */
+
+:root {
+  --dark: #30231e;
+  --brown: #56382c;
+  --muted: #62544b;
+  --gold: #956b3d;
+}
+
+/* Main headings */
+.menu-intro h1,
+.menu-section-heading h2,
+.menu-items-heading h2,
+.menu-review-heading h2,
+.checkout-title h1,
+.checkout-form-card h2,
+.checkout-summary h2,
+.section-heading h2,
+.about-content h2 {
+  color: #30231e;
+}
+
+/* Menu descriptions */
+.menu-intro p,
+.menu-section-heading p,
+.menu-items-heading p,
+.menu-review-heading p,
+.hero-content > p,
+.about-content > p {
+  color: #514139;
+}
+
+/* Small labels */
+.menu-eyebrow,
+.menu-intro .menu-eyebrow,
+.eyebrow,
+.checkout-title span,
+.menu-review-heading .menu-eyebrow {
+  color: #956b3d;
+}
+
+/* Product and category text */
+.menu-product-info h3,
+.menu-category-card span,
+.menu-review-card strong,
+.food-info h3 {
+  color: #30231e;
+}
+
+/* Reviews */
+.menu-review-card p {
+  color: #514139;
+}
+
+/* Checkout */
+.checkout-title p,
+.checkout-item p,
+.checkout-form-card label {
+  color: #514139;
+}
+
+/* Home page secondary text */
+.hero-content > p,
+.hero-note,
+.floating-card small,
+.about-content > p {
+  color: #514139;
+}
+
+/* Kitchen panel */
+.kitchen-welcome p,
+.kitchen-order-time,
+.kitchen-empty {
+  color: #514139;
+}
+
+/* Smooth premium text rendering */
+.menu-page,
+.checkout-page,
+.admin-login-page,
+.kitchen-page {
+  color: #30231e;
+}

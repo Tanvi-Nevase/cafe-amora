@@ -14,6 +14,8 @@ import {
 
 import { supabase } from "../supabase";
 
+const MENU_CACHE_KEY = "amora_menu_cache_v1";
+
 const categories = [
   {
     name: "Pizza",
@@ -62,8 +64,21 @@ export default function Menu() {
       ? Number(tableNumber)
       : null;
 
-  const [products, setProducts] = useState([]);
-  const [menuLoading, setMenuLoading] = useState(true);
+  // LOAD CACHED MENU
+  const [cachedMenu] = useState(() => {
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem(MENU_CACHE_KEY)
+      );
+
+      return Array.isArray(saved) ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const [products, setProducts] = useState(cachedMenu || []);
+  const [menuLoading, setMenuLoading] = useState(!cachedMenu);
   const [menuError, setMenuError] = useState("");
 
   const [selectedCategory, setSelectedCategory] = useState(
@@ -74,7 +89,10 @@ export default function Menu() {
 
   const [cart, setCart] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem("amora_cart"));
+      const saved = JSON.parse(
+        localStorage.getItem("amora_cart")
+      );
+
       return Array.isArray(saved) ? saved : [];
     } catch {
       return [];
@@ -88,24 +106,25 @@ export default function Menu() {
   const [reviewRating, setReviewRating] = useState(5);
   const [message, setMessage] = useState("");
 
-  // FETCH PRODUCTS FROM SUPABASE
+  // FETCH MENU FROM SUPABASE
+  // Cached items show immediately; latest items load in background.
 
   useEffect(() => {
+    let active = true;
+
     const fetchProducts = async () => {
-      setMenuLoading(true);
-      setMenuError("");
+      try {
+        const { data, error } = await supabase
+          .from("menu_items")
+          .select("*")
+          .eq("is_available", true)
+          .order("name");
 
-      const { data, error } = await supabase
-        .from("menu_items")
-        .select("*")
-        .eq("is_available", true)
-        .order("name");
+        if (error) {
+          throw error;
+        }
 
-      if (error) {
-        console.error("Menu fetch error:", error.message);
-        setMenuError("Menu load nahi zala. Please refresh.");
-      } else {
-        const formattedProducts = data.map((item) => ({
+        const formattedProducts = (data || []).map((item) => ({
           id: item.id,
           name: item.name,
           category: item.category,
@@ -117,19 +136,47 @@ export default function Menu() {
           customizable: item.customizable,
         }));
 
-        setProducts(formattedProducts);
-      }
+        if (!active) return;
 
-      setMenuLoading(false);
+        setProducts(formattedProducts);
+
+        try {
+          localStorage.setItem(
+            MENU_CACHE_KEY,
+            JSON.stringify(formattedProducts)
+          );
+        } catch (storageError) {
+          console.warn("Menu cache could not be saved:", storageError);
+        }
+
+        setMenuError("");
+      } catch (error) {
+        console.error("Menu fetch error:", error.message);
+
+        if (active && !cachedMenu) {
+          setMenuError("Menu load nahi zala. Please refresh.");
+        }
+      } finally {
+        if (active) {
+          setMenuLoading(false);
+        }
+      }
     };
 
     fetchProducts();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   // SAVE CART
 
   useEffect(() => {
-    localStorage.setItem("amora_cart", JSON.stringify(cart));
+    localStorage.setItem(
+      "amora_cart",
+      JSON.stringify(cart)
+    );
   }, [cart]);
 
   // CATEGORY FROM URL
@@ -137,7 +184,10 @@ export default function Menu() {
   useEffect(() => {
     const category = searchParams.get("cat");
 
-    if (category && categories.some((item) => item.name === category)) {
+    if (
+      category &&
+      categories.some((item) => item.name === category)
+    ) {
       setSelectedCategory(category);
     }
   }, [searchParams]);
@@ -145,17 +195,23 @@ export default function Menu() {
   // FILTER PRODUCTS
 
   const visibleProducts = products.filter((product) => {
-  const productCategory = (product.category || "").trim().toLowerCase();
-  const currentCategory = selectedCategory.trim().toLowerCase();
+    const productCategory = (product.category || "")
+      .trim()
+      .toLowerCase();
 
-  const productName = (product.name || "").toLowerCase();
-  const searchText = search.trim().toLowerCase();
+    const currentCategory = selectedCategory
+      .trim()
+      .toLowerCase();
 
-  return (
-    productCategory === currentCategory &&
-    productName.includes(searchText)
-  );
-});
+    const productName = (product.name || "").toLowerCase();
+    const searchText = search.trim().toLowerCase();
+
+    return (
+      productCategory === currentCategory &&
+      productName.includes(searchText)
+    );
+  });
+
   const cartCount = cart.reduce(
     (total, item) => total + item.quantity,
     0
@@ -191,12 +247,18 @@ export default function Menu() {
       if (existing) {
         return previousCart.map((item) =>
           item.id === product.id
-            ? { ...item, quantity: item.quantity + 1 }
+            ? {
+                ...item,
+                quantity: item.quantity + 1,
+              }
             : item
         );
       }
 
-      return [...previousCart, { ...product, quantity: 1 }];
+      return [
+        ...previousCart,
+        { ...product, quantity: 1 },
+      ];
     });
 
     setIsCartOpen(true);
@@ -210,7 +272,10 @@ export default function Menu() {
       previousCart
         .map((item) =>
           item.id === id
-            ? { ...item, quantity: item.quantity + change }
+            ? {
+                ...item,
+                quantity: item.quantity + change,
+              }
             : item
         )
         .filter((item) => item.quantity > 0)
@@ -289,9 +354,15 @@ export default function Menu() {
       {/* MENU INTRO */}
 
       <section className="menu-intro">
-        <span className="menu-eyebrow">FRESHLY MADE FOR YOU</span>
+        <span className="menu-eyebrow">
+          FRESHLY MADE FOR YOU
+        </span>
+
         <h1>Explore Our Menu</h1>
-        <p>Good food, great taste and beautiful moments.</p>
+
+        <p>
+          Good food, great taste and beautiful moments.
+        </p>
       </section>
 
       {/* CATEGORIES */}
@@ -308,11 +379,20 @@ export default function Menu() {
               type="button"
               key={category.name}
               className={`menu-category-card ${
-                selectedCategory === category.name ? "active" : ""
+                selectedCategory === category.name
+                  ? "active"
+                  : ""
               }`}
-              onClick={() => handleCategoryClick(category.name)}
+              onClick={() =>
+                handleCategoryClick(category.name)
+              }
             >
-              <img src={category.image} alt={category.name} />
+              <img
+                src={category.image}
+                alt={category.name}
+                loading="lazy"
+              />
+
               <span>{category.name}</span>
             </button>
           ))}
@@ -321,39 +401,59 @@ export default function Menu() {
 
       {/* PRODUCTS */}
 
-      <section className="menu-items-section" ref={itemsSectionRef}>
+      <section
+        className="menu-items-section"
+        ref={itemsSectionRef}
+      >
         <div className="menu-items-heading">
           <div>
-            <span className="menu-eyebrow">OUR DELICIOUS COLLECTION</span>
+            <span className="menu-eyebrow">
+              OUR DELICIOUS COLLECTION
+            </span>
+
             <h2>{selectedCategory}</h2>
           </div>
 
           <div className="menu-search-box">
             <Search size={18} />
+
             <input
               type="text"
               placeholder="Search food..."
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) =>
+                setSearch(event.target.value)
+              }
             />
           </div>
         </div>
 
         {menuLoading && (
-          <p className="menu-no-products">Loading menu...</p>
+          <p className="menu-no-products">
+            Loading menu...
+          </p>
         )}
 
         {menuError && (
-          <p className="menu-no-products">{menuError}</p>
+          <p className="menu-no-products">
+            {menuError}
+          </p>
         )}
 
         {!menuLoading && !menuError && (
           <div className="menu-product-grid">
             {visibleProducts.length > 0 ? (
               visibleProducts.map((product) => (
-                <div className="menu-product-card" key={product.id}>
+                <div
+                  className="menu-product-card"
+                  key={product.id}
+                >
                   <div className="menu-product-image">
-                    <img src={product.image} alt={product.name} />
+                    <img
+                      src={product.image}
+                      alt={product.name}
+                      loading="lazy"
+                    />
                   </div>
 
                   <div className="menu-product-info">
@@ -363,6 +463,7 @@ export default function Menu() {
                           product.veg ? "veg" : "nonveg"
                         }`}
                       />
+
                       <h3>{product.name}</h3>
                     </div>
 
@@ -371,7 +472,9 @@ export default function Menu() {
 
                       <button
                         type="button"
-                        onClick={() => addToOrder(product)}
+                        onClick={() =>
+                          addToOrder(product)
+                        }
                       >
                         Order +
                       </button>
@@ -380,7 +483,9 @@ export default function Menu() {
                 </div>
               ))
             ) : (
-              <p className="menu-no-products">No items found.</p>
+              <p className="menu-no-products">
+                No items found.
+              </p>
             )}
           </div>
         )}
@@ -390,16 +495,28 @@ export default function Menu() {
 
       <section className="menu-reviews-section">
         <div className="menu-review-heading">
-          <span className="menu-eyebrow">CUSTOMER LOVE</span>
+          <span className="menu-eyebrow">
+            CUSTOMER LOVE
+          </span>
+
           <h2>What Our Customers Say</h2>
         </div>
 
         <div className="menu-review-grid">
           {reviews.map((review, index) => (
-            <div className="menu-review-card" key={index}>
+            <div
+              className="menu-review-card"
+              key={index}
+            >
               <div className="review-stars">
-                {Array.from({ length: review.rating }).map((_, i) => (
-                  <Star key={i} size={16} fill="currentColor" />
+                {Array.from({
+                  length: review.rating,
+                }).map((_, i) => (
+                  <Star
+                    key={i}
+                    size={16}
+                    fill="currentColor"
+                  />
                 ))}
               </div>
 
@@ -409,20 +526,27 @@ export default function Menu() {
           ))}
         </div>
 
-        <form className="menu-review-form" onSubmit={submitReview}>
+        <form
+          className="menu-review-form"
+          onSubmit={submitReview}
+        >
           <h3>Share Your Experience</h3>
 
           <input
             type="text"
             placeholder="Your name"
             value={reviewName}
-            onChange={(event) => setReviewName(event.target.value)}
+            onChange={(event) =>
+              setReviewName(event.target.value)
+            }
           />
 
           <select
             value={reviewRating}
             onChange={(event) =>
-              setReviewRating(Number(event.target.value))
+              setReviewRating(
+                Number(event.target.value)
+              )
             }
           >
             <option value={5}>5 Stars</option>
@@ -435,10 +559,14 @@ export default function Menu() {
           <textarea
             placeholder="Write your review..."
             value={reviewText}
-            onChange={(event) => setReviewText(event.target.value)}
+            onChange={(event) =>
+              setReviewText(event.target.value)
+            }
           />
 
-          <button type="submit">Submit Review</button>
+          <button type="submit">
+            Submit Review
+          </button>
 
           {message && <p>{message}</p>}
         </form>
@@ -463,14 +591,21 @@ export default function Menu() {
               <ShoppingBag size={21} />
 
               <div>
-                <strong>{cartCount} Items Added</strong>
-                <span>₹{cartTotal} Total Amount</span>
+                <strong>
+                  {cartCount} Items Added
+                </strong>
+
+                <span>
+                  ₹{cartTotal} Total Amount
+                </span>
               </div>
             </div>
 
             <button
               type="button"
-              onClick={() => setIsCartOpen(!isCartOpen)}
+              onClick={() =>
+                setIsCartOpen(!isCartOpen)
+              }
             >
               {isCartOpen ? "Close" : "View Cart"}
             </button>
@@ -483,23 +618,33 @@ export default function Menu() {
 
                 <button
                   type="button"
-                  onClick={() => setIsCartOpen(false)}
+                  onClick={() =>
+                    setIsCartOpen(false)
+                  }
                 >
                   <X size={20} />
                 </button>
               </div>
 
               {cart.map((item) => (
-                <div className="mini-cart-item" key={item.id}>
+                <div
+                  className="mini-cart-item"
+                  key={item.id}
+                >
                   <div>
                     <strong>{item.name}</strong>
-                    <span>₹{item.price * item.quantity}</span>
+
+                    <span>
+                      ₹{item.price * item.quantity}
+                    </span>
                   </div>
 
                   <div className="cart-quantity">
                     <button
                       type="button"
-                      onClick={() => updateQuantity(item.id, -1)}
+                      onClick={() =>
+                        updateQuantity(item.id, -1)
+                      }
                     >
                       <Minus size={14} />
                     </button>
@@ -508,7 +653,9 @@ export default function Menu() {
 
                     <button
                       type="button"
-                      onClick={() => updateQuantity(item.id, 1)}
+                      onClick={() =>
+                        updateQuantity(item.id, 1)
+                      }
                     >
                       <Plus size={14} />
                     </button>
@@ -516,7 +663,9 @@ export default function Menu() {
                     <button
                       type="button"
                       className="cart-delete"
-                      onClick={() => removeFromCart(item.id)}
+                      onClick={() =>
+                        removeFromCart(item.id)
+                      }
                     >
                       <Trash2 size={16} />
                     </button>
@@ -525,11 +674,15 @@ export default function Menu() {
               ))}
 
               <div className="mini-cart-total">
-                <strong>Total: ₹{cartTotal}</strong>
+                <strong>
+                  Total: ₹{cartTotal}
+                </strong>
 
                 <button
                   type="button"
-                  onClick={() => setIsCartOpen(false)}
+                  onClick={() =>
+                    setIsCartOpen(false)
+                  }
                 >
                   Continue Ordering
                 </button>
